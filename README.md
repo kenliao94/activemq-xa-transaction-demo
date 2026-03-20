@@ -141,13 +141,109 @@ Query parameters for `POST /orders`:
 | `5432` | PostgreSQL           |
 | `4712` | Narayana recovery    |
 
+## Checking Transaction Manager Status
+
+### `GET /actuator/transactions`
+
+The app exposes a custom actuator endpoint that reads directly from the Narayana TM:
+
+```bash
+curl -s http://localhost:8080/actuator/transactions | jq
+```
+
+```json
+{
+  "stats": {
+    "inflight":   3,    // currently active (begun, not yet committed/rolled back)
+    "committed":  33,   // total committed since JVM start
+    "aborted":    1,    // total rolled back since JVM start
+    "heuristics": 0,    // transactions with a mixed outcome (requires manual investigation)
+    "total":      37    // all transactions ever begun
+  },
+  "prepared": [
+    {
+      "uid":  "0:ffffac14...",
+      "type": "Recovery/TransactionStatusManager"
+    }
+  ]
+}
+```
+
+**`stats`** — live counters from Narayana's `TxStats` singleton.
+
+**`prepared`** — entries currently in the Narayana ObjectStore. Under normal operation
+this contains only the internal `Recovery/TransactionStatusManager` entry.
+Any additional `StateManager/BasicAction/TwoPhaseCoordinator/...` entries are
+in-doubt XA branches (prepared but not yet committed/rolled back) that the
+`txmanager` recovery daemon will attempt to resolve automatically.
+
+**`heuristics > 0`** means at least one transaction had a mixed outcome (one XA
+branch committed, another rolled back). This requires manual investigation — query
+`pg_prepared_xacts` in PostgreSQL and the ActiveMQ admin UI to understand the state
+of each resource.
+
+---
+
+## Checking Broker Status
+
+### Web console
+
+Open the ActiveMQ admin UI in a browser:
+
+```
+http://localhost:8161/admin
+```
+
+Credentials: `admin` / `admin`
+
+Useful pages:
+- **Queues** (`/admin/queues.jsp`) — message counts, consumers, enqueued/dequeued totals
+- **Connections** (`/admin/connections.jsp`) — active OpenWire connections from the app
+- **Subscribers** (`/admin/subscribers.jsp`) — active JMS consumers
+
+### Jolokia REST API (JSON)
+
+The broker exposes JMX metrics over HTTP via Jolokia:
+
+```bash
+# Broker overview (state, uptime, memory usage)
+curl -s -u admin:admin \
+  "http://localhost:8161/api/jolokia/read/org.apache.activemq:type=Broker,brokerName=txdemo-broker" \
+  | jq '{BrokerState: .value.BrokerState, Uptime: .value.Uptime, MemoryPercentUsage: .value.MemoryPercentUsage}'
+
+# order.queue stats (depth, consumers, enqueued, dequeued)
+curl -s -u admin:admin \
+  "http://localhost:8161/api/jolokia/read/org.apache.activemq:type=Broker,brokerName=txdemo-broker,destinationType=Queue,destinationName=order.queue" \
+  | jq '{QueueSize: .value.QueueSize, ConsumerCount: .value.ConsumerCount, EnqueueCount: .value.EnqueueCount, DequeueCount: .value.DequeueCount}'
+```
+
+### Docker logs
+
+```bash
+# Follow broker logs in real time
+docker logs -f txdemo-broker
+
+# Last 50 lines
+docker logs --tail 50 txdemo-broker
+```
+
+### Container health
+
+```bash
+# Check health status of all four containers
+docker compose ps
+
+# One-liner: broker reachable?
+curl -sf http://localhost:8161/admin/ -u admin:admin && echo "broker UP" || echo "broker DOWN"
+```
+
 ## Key Dependencies
 
 | Component               | Version   |
 |-------------------------|-----------|
 | Spring Boot             | 3.3.4     |
-| Narayana (`me.snowdrop`)| 3.3.2     |
-| ActiveMQ Classic client | 6.1.2     |
+| Narayana (`dev.snowdrop`)| 3.3.1    |
+| ActiveMQ Classic client | 5.x (managed) |
 | ActiveMQ Classic broker | 6.1.2     |
 | PostgreSQL driver       | managed   |
 | PostgreSQL server       | 16        |
