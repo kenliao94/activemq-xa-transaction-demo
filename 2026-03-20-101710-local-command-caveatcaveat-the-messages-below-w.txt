@@ -1,0 +1,1133 @@
+╭─── Claude Code v2.1.80 ──────────────────────────────────────────────────────╮
+│                                                    │ Tips for getting        │
+│                    Welcome back!                   │ started                 │
+│                                                    │ Run /init to create a … │
+│                       ▐▛███▜▌                      │ ─────────────────────── │
+│                      ▝▜█████▛▘                     │ Recent activity         │
+│                        ▘▘ ▝▝                       │ No recent activity      │
+│                                                    │                         │
+│           Sonnet 4.5 · API Usage Billing           │                         │
+│  ~/amzn/personal_workspace/activemq-tx-transaction │                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+❯ /model global.anthropic.claude-sonnet-4-6                                     
+  ⎿  Set model to global.anthropic.claude-sonnet-4-6
+
+❯ I want you to generate a sample application that uses TX transaction on       
+ActiveMQ 6. You should give me 4 docker images, one for the application, one    
+for the TX manager, one for the ActiveMQ 6 broker and one for a database of     
+your choice. I want to use docker compose to spin up the final cluster          
+
+  Recalled 1 memory (ctrl+o to expand)
+
+⏺ Let me create the full project structure now. I'll write all files in parallel
+   groups.
+
+⏺ Write(docker-compose.yml)
+  ⎿  Wrote 83 lines to docker-compose.yml
+     version: '3.9'
+
+     services:
+
+       db:
+         image: postgres:16-alpine
+         container_name: txdemo-db
+         environment:
+           POSTGRES_DB: txdemo
+           POSTGRES_USER: txuser
+     … +73 lines (ctrl+o to expand)
+
+⏺ Write(db/init.sql)
+  ⎿  Wrote 17 lines to db/init.sql
+     -- Orders table persisted by the application inside XA transactions
+     CREATE TABLE IF NOT EXISTS orders (
+         id          BIGSERIAL PRIMARY KEY,
+         reference   VARCHAR(64)  NOT NULL UNIQUE,
+         item        VARCHAR(255) NOT NULL,
+         quantity    INT          NOT NULL,
+         status      VARCHAR(32)  NOT NULL DEFAULT 'PENDING',
+         created_at  TIMESTAMP    NOT NULL DEFAULT NOW()
+     );
+
+     … +7 lines (ctrl+o to expand)
+
+⏺ Write(broker/Dockerfile)
+  ⎿  Wrote 6 lines to broker/Dockerfile
+     FROM apache/activemq-classic:6.1.2
+
+     # Replace the default config with our custom one
+     COPY conf/activemq.xml /opt/apache-activemq/conf/activemq.xml
+
+     EXPOSE 61616 8161
+
+
+⏺ Write(broker/conf/activemq.xml)
+  ⎿  Wrote 86 lines to broker/conf/activemq.xml
+     <?xml version="1.0" encoding="UTF-8"?>
+     <!--
+       ActiveMQ Classic 6 broker configuration.
+
+       XA support is built into the broker and enabled automatically when a
+       client connects with an ActiveMQXAConnectionFactory.  No special 
+     broker-
+       side configuration is required.
+     -->
+     <beans xmlns="http://www.springframework.org/schema/beans"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+     … +76 lines (ctrl+o to expand)
+
+⏺ Now the TX manager (Narayana recovery service):
+
+⏺ Write(txmanager/pom.xml)
+  ⎿  Wrote 90 lines to txmanager/pom.xml
+     <?xml version="1.0" encoding="UTF-8"?>
+     <project xmlns="http://maven.apache.org/POM/4.0.0"
+              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+              xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+                https://maven.apache.org/xsd/maven-4.0.0.xsd">
+       <modelVersion>4.0.0</modelVersion>
+
+       <groupId>com.example</groupId>
+       <artifactId>txmanager</artifactId>
+       <version>1.0.0</version>
+     … +80 lines (ctrl+o to expand)
+
+⏺ Bash(mkdir -p /Users/qrl/amzn/personal_workspace/activemq-tx-transaction/txman
+      ager/src/main/java/com/example/txmanager
+      /Users/qrl/amzn/personal_workspace/activemq-tx…)
+  ⎿  Done
+
+⏺ Write(txmanager/src/main/java/com/example/txmanager/RecoveryManagerService.jav
+       a)
+  ⎿  Wrote 100 lines to txmanager/src/main/java/com/example/txmanager/Recov
+     eryManagerService.java
+     package com.example.txmanager;
+
+     import com.arjuna.ats.arjuna.common.arjPropertyManager;
+     import com.arjuna.ats.arjuna.recovery.RecoveryManager;
+     import
+     com.arjuna.ats.internal.jta.recovery.arjunacore.XARecoveryModule;
+     import com.arjuna.ats.jta.common.jtaPropertyManager;
+     import org.slf4j.Logger;
+     import org.slf4j.LoggerFactory;
+
+     import java.util.concurrent.CountDownLatch;
+     … +90 lines (ctrl+o to expand)
+
+⏺ Write(txmanager/src/main/java/com/example/txmanager/PostgresXAResourceRecovery
+       Helper.java)
+  ⎿  Wrote 43 lines to txmanager/src/main/java/com/example/txmanager/Postgr
+     esXAResourceRecoveryHelper.java
+     package com.example.txmanager;
+
+     import com.arjuna.ats.jta.recovery.XAResourceRecoveryHelper;
+     import org.postgresql.xa.PGXADataSource;
+     import org.slf4j.Logger;
+     import org.slf4j.LoggerFactory;
+
+     import javax.transaction.xa.XAResource;
+
+     /**
+     … +33 lines (ctrl+o to expand)
+
+⏺ Write(txmanager/src/main/java/com/example/txmanager/ActiveMQXAResourceRecovery
+       Helper.java)
+  ⎿  Wrote 47 lines to txmanager/src/main/java/com/example/txmanager/Active
+     MQXAResourceRecoveryHelper.java
+     package com.example.txmanager;
+
+     import com.arjuna.ats.jta.recovery.XAResourceRecoveryHelper;
+     import org.apache.activemq.ActiveMQXAConnectionFactory;
+     import org.slf4j.Logger;
+     import org.slf4j.LoggerFactory;
+
+     import javax.transaction.xa.XAResource;
+     import jakarta.jms.XAConnection;
+
+     … +37 lines (ctrl+o to expand)
+⏺ Write(txmanager/src/main/resources/logback.xml)
+  ⎿  Wrote 12 lines to txmanager/src/main/resources/logback.xml
+     <?xml version="1.0" encoding="UTF-8"?>
+     <configuration>
+       <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+         <encoder>
+           <pattern>%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} -
+     %msg%n</pattern>
+         </encoder>
+       </appender>
+       <root level="INFO">
+         <appender-ref ref="STDOUT"/>
+       </root>
+     … +2 lines (ctrl+o to expand)
+
+⏺ Write(txmanager/Dockerfile)
+  ⎿  Wrote 31 lines to txmanager/Dockerfile
+     FROM maven:3.9-eclipse-temurin-21 AS build
+     WORKDIR /app
+     COPY pom.xml .
+     # Download dependencies first (layer cache)
+     RUN mvn dependency:go-offline -q
+     COPY src ./src
+     RUN mvn package -q -DskipTests
+
+     # ── Runtime image
+     ────────────────────────────────────────────────────────────
+     FROM eclipse-temurin:21-jre-alpine
+     … +21 lines (ctrl+o to expand)
+
+⏺ Now the Spring Boot application:
+
+⏺ Write(app/pom.xml)
+  ⎿  Wrote 84 lines to app/pom.xml
+     <?xml version="1.0" encoding="UTF-8"?>
+     <project xmlns="http://maven.apache.org/POM/4.0.0"
+              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+              xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+                https://maven.apache.org/xsd/maven-4.0.0.xsd">
+       <modelVersion>4.0.0</modelVersion>
+
+       <parent>
+         <groupId>org.springframework.boot</groupId>
+         <artifactId>spring-boot-starter-parent</artifactId>
+     … +74 lines (ctrl+o to expand)
+
+⏺ Bash(mkdir -p \
+        /Users/qrl/amzn/personal_workspace/activemq-tx-transaction/app/src/main/
+      java/com/example/txdemo/config \…)
+  ⎿  Done
+
+⏺ Write(app/src/main/java/com/example/txdemo/TxDemoApplication.java)
+  ⎿  Wrote 11 lines to
+     app/src/main/java/com/example/txdemo/TxDemoApplication.java
+     package com.example.txdemo;
+
+     import org.springframework.boot.SpringApplication;
+     import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+     @SpringBootApplication
+     public class TxDemoApplication {
+         public static void main(String[] args) {
+             SpringApplication.run(TxDemoApplication.class, args);
+         }
+     … +1 line (ctrl+o to expand)
+
+⏺ Write(app/src/main/java/com/example/txdemo/config/DataSourceConfig.java)
+  ⎿  Wrote 47 lines to
+     app/src/main/java/com/example/txdemo/config/DataSourceConfig.java
+     package com.example.txdemo.config;
+
+     import org.postgresql.xa.PGXADataSource;
+     import org.springframework.beans.factory.annotation.Value;
+     import org.springframework.context.annotation.Bean;
+     import org.springframework.context.annotation.Configuration;
+     import org.springframework.context.annotation.Primary;
+
+     import javax.sql.XADataSource;
+
+     … +37 lines (ctrl+o to expand)
+
+⏺ Write(app/src/main/java/com/example/txdemo/config/JmsConfig.java)
+  ⎿  Wrote 84 lines to
+     app/src/main/java/com/example/txdemo/config/JmsConfig.java
+     package com.example.txdemo.config;
+
+     import org.apache.activemq.ActiveMQXAConnectionFactory;
+     import org.springframework.beans.factory.annotation.Value;
+     import org.springframework.context.annotation.Bean;
+     import org.springframework.context.annotation.Configuration;
+     import org.springframework.jms.annotation.EnableJms;
+     import
+     org.springframework.jms.config.DefaultJmsListenerContainerFactory;
+     import org.springframework.jms.core.JmsTemplate;
+     import org.springframework.transaction.PlatformTransactionManager;
+     … +74 lines (ctrl+o to expand)
+
+⏺ Write(app/src/main/java/com/example/txdemo/model/Order.java)
+  ⎿  Wrote 49 lines to
+     app/src/main/java/com/example/txdemo/model/Order.java
+     package com.example.txdemo.model;
+
+     import jakarta.persistence.*;
+     import java.time.LocalDateTime;
+
+     @Entity
+     @Table(name = "orders")
+     public class Order {
+
+         @Id
+     … +39 lines (ctrl+o to expand)
+
+⏺ Write(app/src/main/java/com/example/txdemo/model/OrderAudit.java)
+  ⎿  Wrote 34 lines to
+     app/src/main/java/com/example/txdemo/model/OrderAudit.java
+     package com.example.txdemo.model;
+
+     import jakarta.persistence.*;
+     import java.time.LocalDateTime;
+
+     @Entity
+     @Table(name = "order_audit")
+     public class OrderAudit {
+
+         @Id
+     … +24 lines (ctrl+o to expand)
+
+⏺ Write(app/src/main/java/com/example/txdemo/repository/OrderRepository.java)
+  ⎿  Wrote 6 lines to
+     app/src/main/java/com/example/txdemo/repository/OrderRepository.java
+     package com.example.txdemo.repository;
+
+     import com.example.txdemo.model.Order;
+     import org.springframework.data.jpa.repository.JpaRepository;
+
+     public interface OrderRepository extends JpaRepository<Order, Long> {}
+
+
+⏺ Write(app/src/main/java/com/example/txdemo/repository/OrderAuditRepository.jav
+       a)
+  ⎿  Wrote 10 lines to app/src/main/java/com/example/txdemo/repository/Orde
+     rAuditRepository.java
+     package com.example.txdemo.repository;
+
+     import com.example.txdemo.model.OrderAudit;
+     import org.springframework.data.jpa.repository.JpaRepository;
+
+     import java.util.List;
+
+     public interface OrderAuditRepository extends 
+     JpaRepository<OrderAudit, Long> {
+         List<OrderAudit> findByOrderRef(String orderRef);
+     }
+
+⏺ Write(app/src/main/java/com/example/txdemo/service/OrderService.java)
+  ⎿  Wrote 120 lines to
+     app/src/main/java/com/example/txdemo/service/OrderService.java
+     package com.example.txdemo.service;
+
+     import com.example.txdemo.config.JmsConfig;
+     import com.example.txdemo.model.Order;
+     import com.example.txdemo.model.OrderAudit;
+     import com.example.txdemo.repository.OrderAuditRepository;
+     import com.example.txdemo.repository.OrderRepository;
+     import org.slf4j.Logger;
+     import org.slf4j.LoggerFactory;
+     import org.springframework.jms.annotation.JmsListener;
+     … +110 lines (ctrl+o to expand)
+
+⏺ Write(app/src/main/java/com/example/txdemo/controller/OrderController.java)
+  ⎿  Wrote 63 lines to
+     app/src/main/java/com/example/txdemo/controller/OrderController.java
+     package com.example.txdemo.controller;
+
+     import com.example.txdemo.model.Order;
+     import com.example.txdemo.model.OrderAudit;
+     import com.example.txdemo.service.OrderService;
+     import org.springframework.http.HttpStatus;
+     import org.springframework.http.ResponseEntity;
+     import org.springframework.web.bind.annotation.*;
+
+     import java.util.List;
+     … +53 lines (ctrl+o to expand)
+⏺ Write(app/src/main/resources/application.properties)
+  ⎿  Wrote 34 lines to app/src/main/resources/application.properties
+     # ── Server 
+     ────────────────────────────────────────────────────────────────
+     server.port=8080
+
+     # ── Database (XA datasource configured in DataSourceConfig.java) 
+     ──────────
+     db.server=${DB_SERVER:localhost}
+     db.port=${DB_PORT:5432}
+     db.name=${DB_NAME:txdemo}
+     db.user=${DB_USER:txuser}
+     db.password=${DB_PASSWORD:txpass}
+
+     … +24 lines (ctrl+o to expand)
+
+⏺ Write(app/Dockerfile)
+  ⎿  Wrote 21 lines to app/Dockerfile
+     FROM maven:3.9-eclipse-temurin-21 AS build
+     WORKDIR /app
+     COPY pom.xml .
+     # Download dependencies first (layer cache)
+     RUN mvn dependency:go-offline -q
+     COPY src ./src
+     RUN mvn package -q -DskipTests
+
+     # ── Runtime image
+     ────────────────────────────────────────────────────────────
+     FROM eclipse-temurin:21-jre-alpine
+     … +11 lines (ctrl+o to expand)
+
+⏺ Now let's verify the full structure:
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+⏺ Everything is in place. Here is a full walkthrough of what was generated and
+  how it works.
+
+  ---
+  Project layout
+
+  activemq-tx-transaction/
+  ├── docker-compose.yml
+  ├── db/
+  │   └── init.sql                     ← creates orders + order_audit tables
+  ├── broker/
+  │   ├── Dockerfile                   ← FROM apache/activemq-classic:6.1.2
+  │   └── conf/activemq.xml            ← custom broker config (DLQ, KahaDB)
+  ├── txmanager/
+  │   ├── Dockerfile                   ← multi-stage Maven build → JRE image
+  │   ├── pom.xml
+  │   └── src/…/RecoveryManagerService.java   ← Narayana recovery daemon
+  │       PostgresXAResourceRecoveryHelper.java
+  │       ActiveMQXAResourceRecoveryHelper.java
+  └── app/
+      ├── Dockerfile
+      ├── pom.xml                      ← Spring Boot 3.3.4, Narayana, ActiveMQ 6
+      └── src/…/
+          ├── TxDemoApplication.java
+          ├── config/DataSourceConfig.java   ← PGXADataSource bean
+          ├── config/JmsConfig.java          ← ActiveMQXAConnectionFactory bean
+          ├── model/Order.java + OrderAudit.java
+          ├── repository/…
+          ├── service/OrderService.java      ← @Transactional XA business logic
+          └── controller/OrderController.java
+
+  ---
+  How the XA transaction works
+
+  POST /orders?item=Widget&quantity=2 (happy path)
+
+  1. Spring opens a JTA transaction (Narayana).
+  2. orderRepo.save(…) enlists the PostgreSQL XA session (Resource 1).
+  3. jmsTemplate.convertAndSend(…) enlists the ActiveMQ XA session (Resource 2).
+  4. On method return → 2-Phase Commit: prepare both, commit both atomically.
+
+  POST /orders?fail=true (rollback demo)
+
+  An exception is thrown after the DB insert but before the JMS send. Narayana
+  rolls back the XA transaction → neither the database row nor the JMS message
+  persists.
+
+  JMS consumer (@JmsListener)
+
+  A second XA transaction: dequeue from order.queue (ActiveMQ XA) + insert audit
+   row (PostgreSQL XA). If the DB insert fails, the JMS receive is rolled back
+  and the broker redelivers.
+
+  txmanager container
+
+  Runs the Narayana Recovery Manager as a standalone process. It shares the
+  txlogs Docker volume with the app. If the app crashes between prepare and
+  commit, on next start this service scans the ObjectStore and drives the
+  prepared-but-uncommitted branches to completion on both PostgreSQL and
+  ActiveMQ.
+
+  ---
+  Spin up and test
+
+  # Build and start all four containers
+  docker compose up --build
+
+  # Happy path – creates a DB row + JMS message (both committed)
+  curl -s -XPOST "http://localhost:8080/orders?item=Widget&quantity=3" | jq
+
+  # Failure path – proves atomic rollback (no DB row, no JMS message)
+  curl -s -XPOST "http://localhost:8080/orders?item=Widget&quantity=3&fail=true"
+   | jq
+
+  # List orders (only successful ones appear)
+  curl -s http://localhost:8080/orders | jq
+
+  # List audit records written by the JMS consumer
+  curl -s http://localhost:8080/orders/audit | jq
+
+  # ActiveMQ admin UI
+  open http://localhost:8161/admin   # admin / admin
+
+✻ Sautéed for 14m 40s
+
+❯ write it to a README                                                          
+
+⏺ Write(README.md)
+  ⎿  Wrote 188 lines to README.md
+     # ActiveMQ 6 XA Transaction Demo
+
+     A four-container cluster that demonstrates **XA (distributed) 
+     transactions** spanning
+     Apache ActiveMQ Classic 6 and PostgreSQL, coordinated by Narayana JTA.
+
+     ## Architecture
+
+     ```
+     ┌─────────────────────────────────────────────────────────────────────┐
+     │  Docker Compose cluster
+     │
+
+
+     … +178 lines (ctrl+o to expand)
+
+⏺ Written to README.md. It covers the architecture diagram, the 2PC flow, all
+  three transaction scenarios (happy path, rollback demo, crash recovery), the
+  REST API reference, ports, dependency versions, and the full project
+  structure.
+
+✻ Churned for 42s
+
+❯ can you run it and make sure it work                                          
+
+⏺ Bash(docker compose up --build 2>&1)
+  ⎿  Running in the background (↓ to manage)
+
+⏺ Bash(sleep 20 && tail -100
+      /private/tmp/claude-504/-Users-qrl-amzn-personal-workspace-activemq-tx-tra
+      nsaction/da075ffe-8ace-4246-bf09-96820d17fd3a/tasks/b3cm1vonz.ou…)
+  ⎿  #15 [app stage-1 1/4] FROM docker.io/library/eclipse-temurin:21-jre-al
+     pine@sha256:6ad8ed080d9be96b61438ec3ce99388e294af216ed57356000c06070e8
+     5c5d5d
+     … +116 lines (ctrl+o to expand)
+  ⎿  (timeout 30s)
+
+⏺ Good, images are being pulled and built. Maven dependency downloads take a
+  while — let me wait longer.
+
+⏺ Bash(sleep 90 && tail -80
+      /private/tmp/claude-504/-Users-qrl-amzn-personal-workspace-activemq-tx-tra
+      nsaction/da075ffe-8ace-4246-bf09-96820d17fd3a/tasks/b3cm1vonz.out…)
+  ⎿  #18 sha256:3b1c743c5b7ba0fb25e36c3d6f0903b9bef565f53db6ced6873f24d95f0
+     e48c1 132.12MB / 156.14MB 32.7s
+     #18 sha256:3b1c743c5b7ba0fb25e36c3d6f0903b9bef565f53db6ced6873f24d95f0
+     … +72 lines (ctrl+o to expand)
+  ⎿  (timeout 1m 40s)
+
+⏺ The issue is clear: Spring Boot 3.3.4's BOM tries to import activemq-bom:6.1.2
+   which doesn't exist on Maven Central. The fix is to drop the version override
+   — the ActiveMQ 5.x client is wire-compatible with the 6.x broker.
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ Bash(docker compose -f /Users/qrl/amzn/personal_workspace/activemq-tx-transact
+      ion/docker-compose.yml down 2>/dev/null; true)
+  ⎿  (No output)
+  ⎿  Error editing file
+⏺ Update(app/pom.xml)
+  ⎿  Added 6 lines, removed 5 lines
+      17                                                                 
+      18    <properties>                                                 
+      19      <java.version>21</java.version>                            
+      20 -    <!-- Override the Spring Boot managed ActiveMQ version to  
+         -6.x -->                                                        
+      21 -    <activemq.version>6.1.2</activemq.version>                 
+      20    </properties>                                                
+      21                                                                 
+      22    <dependencies>                                               
+     ...
+      35        <artifactId>spring-boot-starter-data-jpa</artifactId>    
+      36      </dependency>                                              
+      37                                                                 
+      38 -    <!-- ── JMS / ActiveMQ Classic 6                           
+         -─────────────────────────────────────── -->                    
+      38 +    <!-- ── JMS / ActiveMQ Classic                             
+         +───────────────────────────────────────── -->                  
+      39      <!--                                                       
+      40 -      spring-boot-starter-activemq is kept but we override     
+         -activemq.version                                               
+      41 -      above so the 6.x client jars are resolved.               
+      40 +      Uses Spring Boot's managed ActiveMQ 5.x client (5.18.x). 
+      41 +      The OpenWire protocol is fully backward-compatible, so   
+         +this client                                                    
+      42 +      connects to the ActiveMQ Classic 6.1.2 broker without    
+         +issues.                                                        
+      43 +      ActiveMQ Classic 6.x does not publish a Maven BOM, so    
+         +overriding                                                     
+      44 +      activemq.version causes a resolution error in Spring     
+         +Boot's BOM.                                                    
+      45      -->                                                        
+      46      <dependency>                                               
+      47        <groupId>org.springframework.boot</groupId>              
+
+⏺ Bash(docker compose up --build 2>&1)
+  ⎿  Running in the background (↓ to manage)
+
+⏺ Bash(sleep 120 && tail -60
+      /private/tmp/claude-504/-Users-qrl-amzn-personal-workspace-activemq-tx-tra
+      nsaction/da075ffe-8ace-4246-bf09-96820d17fd3a/tasks/bsq6tkd8i.ou…)
+  ⎿  #24 [app build 3/6] COPY pom.xml .
+     #24 DONE 0.0s
+     … +37 lines (ctrl+o to expand)
+  ⎿  (timeout 2m 10s)
+
+⏺ Two dependency issues. Let me check what versions actually exist on Maven
+  Central before fixing.
+
+⏺ Bash(curl -s "https://search.maven.org/solrsearch/select?q=g:me.snowdrop+AND+a
+      :narayana-spring-boot-starter&rows=10&core=gav" | python3 -c "import
+      sys,json; [print(d…)
+  ⎿  me.snowdrop:narayana-spring-boot-starter:2.6.5.Beta1
+     me.snowdrop:narayana-spring-boot-starter:2.6.7
+     me.snowdrop:narayana-spring-boot-starter:2.6.7.Beta1
+     … +7 lines (ctrl+o to expand)
+
+⏺ Bash(curl -s "https://search.maven.org/solrsearch/select?q=g:com.atomikos+AND+
+      a:transactions-spring-boot3-starter&rows=5&core=gav" | python3 -c "import
+      sys,json; [pr…)
+  ⎿  com.atomikos:transactions-spring-boot3-starter:6.0.0
+     com.atomikos:transactions-spring-boot3-starter:6.0.0M2
+     com.atomikos:transactions-spring-boot3-starter:6.0.0M1
+
+⏺ Bash(curl -s "https://search.maven.org/solrsearch/select?q=g:org.jboss.narayan
+      a.jta+AND+a:narayana-jta&rows=5&core=gav" | python3 -c "import sys,json;
+      [print(d['id']…)
+  ⎿  org.jboss.narayana.jta:narayana-jta:7.2.2.Final
+     org.jboss.narayana.jta:narayana-jta:7.2.1.Final
+     org.jboss.narayana.jta:narayana-jta:7.2.0.Final
+     … +2 lines (ctrl+o to expand)
+
+⏺ Bash(curl -s "https://search.maven.org/solrsearch/select?q=narayana+spring+boo
+      t+starter&rows=10&core=gav" | python3 -c "import sys,json; [print(d['id'])
+       for d in jso…)
+  ⎿  Error: Exit code 1
+     Traceback (most recent call last):
+       File "<string>", line 1, in <module>
+       File "/Users/qrl/.pyenv/versions/3.8.19/lib/python3.8/json/__init__.py", 
+     line 293, in load
+         return loads(fp.read(),
+       File "/Users/qrl/.pyenv/versions/3.8.19/lib/python3.8/json/__init__.py", 
+     line 357, in loads
+         return _default_decoder.decode(s)
+       File "/Users/qrl/.pyenv/versions/3.8.19/lib/python3.8/json/decoder.py", 
+     line 337, in decode
+         obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+       File "/Users/qrl/.pyenv/versions/3.8.19/lib/python3.8/json/decoder.py", 
+     line 355, in raw_decode
+     … +2 lines (ctrl+o to see all)
+
+⏺ Bash(curl -s "https://search.maven.org/solrsearch/select?q=g:io.github.snowdro
+      p+AND+a:narayana-spring-boot-starter&rows=5&core=gav" | python3 -c "import
+       sys,json; d=…)
+  ⎿  0
+     14
+     dev.snowdrop:narayana-spring-boot-starter:3.4.0
+     … +4 lines (ctrl+o to expand)
+
+⏺ The group ID moved from me.snowdrop to dev.snowdrop. Latest for Spring Boot
+  3.3.x is 3.3.1. Fixing both the app and txmanager poms now.
+
+⏺ Update(app/pom.xml)
+  ⎿  Added 2 lines, removed 2 lines
+      55          - Periodic recovery manager thread                     
+      56      -->                                                        
+      57      <dependency>                                               
+      58 -      <groupId>me.snowdrop</groupId>                           
+      58 +      <groupId>dev.snowdrop</groupId>                          
+      59        <artifactId>narayana-spring-boot-starter</artifactId>    
+      60 -      <version>3.3.2</version>                                 
+      60 +      <version>3.3.1</version>                                 
+      61      </dependency>                                              
+      62                                                                 
+      63      <!-- ── PostgreSQL JDBC driver                             
+          ────────────────────────────────────────── -->                 
+
+⏺ Update(txmanager/pom.xml)
+  ⎿  Added 1 line, removed 1 line
+      14      <java.version>21</java.version>                            
+      15      <maven.compiler.source>21</maven.compiler.source>          
+      16      <maven.compiler.target>21</maven.compiler.target>          
+      17 -    <narayana.version>7.0.0.Final</narayana.version>           
+      17 +    <narayana.version>7.2.2.Final</narayana.version>           
+      18    </properties>                                                
+      19                                                                 
+      20    <dependencies>                                               
+
+⏺ Bash(docker compose up --build 2>&1)
+  ⎿  Running in the background (↓ to manage)
+
+⏺ Bash(sleep 150 && tail -80
+      /private/tmp/claude-504/-Users-qrl-amzn-personal-workspace-activemq-tx-tra
+      nsaction/da075ffe-8ace-4246-bf09-96820d17fd3a/tasks/bqzo3vhvl.ou…)
+  ⎿  txdemo-db         |  done
+     txdemo-db         | server stopped
+     txdemo-db         |
+     … +191 lines (ctrl+o to expand)
+  ⎿  (timeout 2m 40s)
+
+⏺ The builds succeeded and the cluster is running, but the app is connecting to
+  localhost:61616 instead of broker:61616. The Spring Boot ActiveMQ
+  autoconfiguration is creating its own non-XA ConnectionFactory using
+  spring.activemq.broker-url (defaulting to localhost) instead of using my XA
+  one. Fix: exclude ActiveMQAutoConfiguration and wire the correct URL.
+
+⏺ Bash(docker compose -f /Users/qrl/amzn/personal_workspace/activemq-tx-transact
+      ion/docker-compose.yml down 2>/dev/null; true)
+  ⎿  (No output)
+⏺ Update(app/src/main/java/com/example/txdemo/TxDemoApplication.java)
+  ⎿  Added 5 lines, removed 1 line
+       2                                                                 
+       3  import org.springframework.boot.SpringApplication;             
+       4  import                                                         
+          org.springframework.boot.autoconfigure.SpringBootApplication;  
+       5 +import org.springframework.boot.autoconfigure.activemq.ActiveM 
+         +QAutoConfiguration;                                            
+       6                                                                 
+       7 -@SpringBootApplication                                         
+       7 +// Exclude Spring Boot's non-XA ActiveMQ autoconfiguration so  
+         +that the                                                       
+       8 +// Narayana-wrapped XAConnectionFactory from JmsConfig is the  
+         +only                                                           
+       9 +// ConnectionFactory bean in the context.                      
+      10 +@SpringBootApplication(exclude =                               
+         +ActiveMQAutoConfiguration.class)                               
+      11  public class TxDemoApplication {                               
+      12      public static void main(String[] args) {                   
+      13          SpringApplication.run(TxDemoApplication.class, args);  
+
+⏺ Now rebuild and restart:
+
+⏺ Bash(docker compose up --build 2>&1)
+  ⎿  Running in the background (↓ to manage)
+
+⏺ Bash(sleep 60 && tail -60
+      /private/tmp/claude-504/-Users-qrl-amzn-personal-workspace-activemq-tx-tra
+      nsaction/da075ffe-8ace-4246-bf09-96820d17fd3a/tasks/b9mr6fvhz.out…)
+  ⎿  #30 DONE 0.0s
+
+     #31 [broker] resolving provenance for metadata file
+     … +39 lines (ctrl+o to expand)
+  ⎿  (timeout 1m 10s)
+
+⏺ The package path changed in Spring Boot 3.x. Fix the import:
+
+⏺ Update(app/src/main/java/com/example/txdemo/TxDemoApplication.java)
+  ⎿  Added 1 line, removed 1 line
+      2                                                                  
+      3  import org.springframework.boot.SpringApplication;              
+      4  import                                                          
+         org.springframework.boot.autoconfigure.SpringBootApplication;   
+      5 -import org.springframework.boot.autoconfigure.                  
+        -activemq.ActiveMQAutoConfiguration;                             
+      5 +import org.springframework.boot.autoconfigure.jms.              
+        +activemq.ActiveMQAutoConfiguration;                             
+      6                                                                  
+      7  // Exclude Spring Boot's non-XA ActiveMQ autoconfiguration so   
+         that the                                                        
+      8  // Narayana-wrapped XAConnectionFactory from JmsConfig is the   
+         only                                                            
+
+⏺ Bash(docker compose up --build 2>&1)
+  ⎿  Running in the background (↓ to manage)
+
+⏺ Bash(sleep 60 && tail -80
+      /private/tmp/claude-504/-Users-qrl-amzn-personal-workspace-activemq-tx-tra
+      nsaction/da075ffe-8ace-4246-bf09-96820d17fd3a/tasks/bmcibrtft.out…)
+  ⎿  txdemo-txmanager  | 07:52:38.724 INFO  [main] c.e.txmanager.RecoveryMa
+     nagerService -   objectStoreDir       = /var/lib/narayana/ObjectStore
+     txdemo-txmanager  | 07:52:38.726 INFO  [main] c.e.txmanager.RecoveryMa
+     … +124 lines (ctrl+o to expand)
+  ⎿  (timeout 1m 10s)
+
+⏺ Bash(docker run --rm maven:3.9-eclipse-temurin-21 bash -c "mvn dependency:get
+      -Dartifact=dev.snowdrop:narayana-spring-boot-starter:3.3.1 -q 2>/dev/null
+      && jar tf /ro…)
+  ⎿  Unable to find image 'maven:3.9-eclipse-temurin-21' locally
+     3.9-eclipse-temurin-21: Pulling from library/maven
+     86790fc5660d: Already exists
+     … +24 lines (ctrl+o to expand)
+  ⎿  (timeout 1m)
+
+⏺ Bash(docker run --rm maven:3.9-eclipse-temurin-21 bash -c "
+      mvn dependency:get
+      -Dartifact=dev.snowdrop:narayana-spring-boot-starter:3.3.1 -q
+      2>/dev/null…)
+  ⎿  dev.snowdrop.boot.narayana.autoconfigure.NarayanaAutoConfiguration
+     dev/snowdrop/boot/narayana/autoconfigure/NarayanaAutoConfiguration$Gen
+     ericJmsConfiguration.class
+     … +2 lines (ctrl+o to expand)
+  ⎿  (timeout 1m)
+
+⏺ Bash(docker run --rm maven:3.9-eclipse-temurin-21 bash -c "
+      mvn dependency:get
+      -Dartifact=dev.snowdrop:narayana-spring-boot-starter:3.3.1 -q
+      2>/dev/null…)
+  ⎿  Error: class not found: /root/.m2/repository/dev/snowdrop/narayana-spr
+     ing-boot-starter/3.3.1/narayana-spring-boot-starter-3.3.1.jar
+     Classfile /dev/snowdrop/boot/narayana/autoconfigure/NarayanaAutoConfig
+     … +28 lines (ctrl+o to expand)
+  ⎿  (timeout 1m)
+
+⏺ Now I understand the full picture. The Narayana starter registers an
+  XAConnectionFactoryWrapper bean, which ActiveMQAutoConfiguration uses to wrap
+  its own XAConnectionFactory into a ConnectionFactory. I excluded that
+  autoconfiguration, breaking the chain. The fix: re-enable
+  ActiveMQAutoConfiguration (set the correct properties so it uses the right
+  URL), and remove my manual XAConnectionFactory bean — let Spring Boot create
+  and wrap it.
+
+⏺ Update(app/src/main/java/com/example/txdemo/TxDemoApplication.java)
+  ⎿  Added 1 line, removed 5 lines
+      2                                                                  
+      3  import org.springframework.boot.SpringApplication;              
+      4  import                                                          
+         org.springframework.boot.autoconfigure.SpringBootApplication;   
+      5 -import org.springframework.boot.autoconfigure.jms.activemq.Acti 
+        -veMQAutoConfiguration;                                          
+      5                                                                  
+      6 -// Exclude Spring Boot's non-XA ActiveMQ autoconfiguration so   
+        -that the                                                        
+      7 -// Narayana-wrapped XAConnectionFactory from JmsConfig is the   
+        -only                                                            
+      8 -// ConnectionFactory bean in the context.                       
+      9 -@SpringBootApplication(exclude =                                
+        -ActiveMQAutoConfiguration.class)                                
+      6 +@SpringBootApplication                                          
+      7  public class TxDemoApplication {                                
+      8      public static void main(String[] args) {                    
+      9          SpringApplication.run(TxDemoApplication.class, args);   
+
+⏺ Update(app/src/main/java/com/example/txdemo/config/JmsConfig.java)
+  ⎿  Added 16 lines, removed 39 lines
+      1  package com.example.txdemo.config;                              
+      2                                                                  
+      3 -import org.apache.activemq.ActiveMQXAConnectionFactory;         
+      4 -import org.springframework.beans.factory.annotation.Value;      
+      3  import org.springframework.context.annotation.Bean;             
+      4  import org.springframework.context.annotation.Configuration;    
+      5  import org.springframework.jms.annotation.EnableJms;            
+     ...
+      10  import                                                         
+          org.springframework.transaction.PlatformTransactionManager;    
+      11                                                                 
+      12  import jakarta.jms.ConnectionFactory;                          
+      13 -import jakarta.jms.XAConnectionFactory;                        
+      13                                                                 
+      14  /**                                                            
+      15 - * JMS configuration using the ActiveMQ Classic 6 XA           
+         -connection factory.                                            
+      15 + * JMS configuration.                                          
+      16   *                                                             
+      17   * How XA works here                                           
+      18   * -----------------                                           
+      19 - * 1. We expose an {@link ActiveMQXAConnectionFactory} as an   
+      20 - *    {@link XAConnectionFactory} bean.                        
+      21 - * 2. The narayana-spring-boot-starter detects it and wraps it 
+         - with                                                          
+      22 - *    {@code NarayanaXAConnectionFactoryWrapper}, which        
+         -enlists every JMS                                              
+      23 - *    session in the active JTA transaction automatically.     
+      24 - * 3. The resulting {@link ConnectionFactory} bean is the      
+         -wrapped version –                                              
+      25 - *    it is used by {@link JmsTemplate} and the listener       
+         -factory.                                                       
+      19 + * Spring Boot's {@code ActiveMQAutoConfiguration} detects     
+         +that a Narayana JTA                                            
+      20 + * transaction manager is active.  It creates an {@code        
+         +ActiveMQXAConnectionFactory}                                   
+      21 + * and wraps it using the {@code XAConnectionFactoryWrapper}   
+         +bean that the                                                  
+      22 + * narayana-spring-boot-starter registers ({@code              
+         +GenericXAConnectionFactoryWrapper}).                           
+      23 + * The resulting {@link ConnectionFactory} bean enlists every  
+         +JMS session in                                                 
+      24 + * the active XA transaction automatically.                    
+      25 + *                                                             
+      26 + * We therefore only need to configure the {@link JmsTemplate} 
+         + and listener                                                  
+      27 + * factory, injecting that already-XA-wrapped {@link           
+         +ConnectionFactory}.                                            
+      28   */                                                            
+      29  @Configuration                                                 
+      30  @EnableJms                                                     
+      31  public class JmsConfig {                                       
+      32                                                                 
+      33 -    public static final String ORDER_QUEUE  = "order.queue";   
+      34 -    public static final String AUDIT_QUEUE  = "audit.queue";   
+      33 +    public static final String ORDER_QUEUE = "order.queue";    
+      34                                                                 
+      35 -    @Value("${broker.url:tcp://localhost:61616}")              
+      36 -    private String brokerUrl;                                  
+      37 -                                                               
+      38 -    @Value("${broker.user:admin}")                             
+      39 -    private String brokerUser;                                 
+      40 -                                                               
+      41 -    @Value("${broker.password:admin}")                         
+      42 -    private String brokerPassword;                             
+      43 -                                                               
+      35      /**                                                        
+      36 -     * XA-capable connection factory.  The Narayana starter    
+         -detects this bean                                              
+      37 -     * type and wraps it transparently; other beans should     
+         -inject the regular                                             
+      38 -     * {@link ConnectionFactory} (which is the wrapped         
+         -version).                                                      
+      36 +     * JmsTemplate for sending within a JTA transaction.       
+      37 +     * {@code sessionTransacted=true} tells the JMS layer to   
+         +use a transacted                                               
+      38 +     * session, which is required for XA enlistment to take    
+         +effect.                                                        
+      39       */                                                        
+      40      @Bean                                                      
+      41 -    public XAConnectionFactory xaConnectionFactory() {         
+      42 -        return new ActiveMQXAConnectionFactory(brokerUser,     
+         -brokerPassword, brokerUrl);                                    
+      43 -    }                                                          
+      44 -                                                               
+      45 -    /**                                                        
+      46 -     * JmsTemplate used to send messages within a JTA          
+         -transaction.                                                   
+      47 -     * <p>                                                     
+      48 -     * {@code sessionTransacted=true} is required so that the  
+         -JMS session                                                    
+      49 -     * participates in the surrounding XA transaction.         
+      50 -     */                                                        
+      51 -    @Bean                                                      
+      41      public JmsTemplate jmsTemplate(ConnectionFactory           
+          connectionFactory) {                                           
+      42          JmsTemplate tpl = new JmsTemplate(connectionFactory);  
+      43          tpl.setSessionTransacted(true);                        
+     ...
+      65      }                                                          
+      66                                                                 
+      67      /**                                                        
+      68 -     * Listener container factory.  When a                     
+         -JTA transaction manager is present                             
+      69 -     * Spring Boot's JMS auto-configuration sets {@code        
+         -sessionTransacted=true}                                        
+      70 -     * automatically, but we wire the JTA TM explicitly to be  
+         -unambiguous.                                                   
+      68 +     * Listener container factory wired to the                 
+         +JTA transaction manager so                                     
+      69 +     * that message receipt and database writes participate in 
+         + the same 2PC.                                                 
+      70       */                                                        
+      71      @Bean                                                      
+      72      public DefaultJmsListenerContainerFactory                  
+          jmsListenerContainerFactory(                                   
+
+⏺ Now add the ActiveMQ standard properties (URL, user, password) to
+  application.properties:
+
+⏺ Update(app/src/main/resources/application.properties)
+  ⎿  Added 6 lines, removed 5 lines
+      15  spring.jpa.open-in-view=false                                  
+      16                                                                 
+      17  # ── ActiveMQ Classic 6                                        
+          ────────────────────────────────────────────────────           
+      18 -# The XAConnectionFactory is configured in JmsConfig.java.     
+      19 -# spring.activemq.* properties are still read for the          
+         -starter's health check.                                        
+      20 -broker.url=${BROKER_URL:tcp://localhost:61616}                 
+      21 -broker.user=${BROKER_USER:admin}                               
+      22 -broker.password=${BROKER_PASSWORD:admin}                       
+      18 +# Spring Boot's ActiveMQAutoConfiguration reads these          
+         +properties and, because                                        
+      19 +# a Narayana JTA transaction manager is present, creates an    
+         +XA-capable                                                     
+      20 +# ConnectionFactory automatically (wrapped via Narayana's      
+         +GenericXAConnectionFactoryWrapper).                            
+      21 +spring.activemq.broker-url=${BROKER_URL:tcp://localhost:61616} 
+      22 +spring.activemq.user=${BROKER_USER:admin}                      
+      23 +spring.activemq.password=${BROKER_PASSWORD:admin}              
+      24                                                                 
+      25  # ── Narayana JTA                                              
+          ──────────────────────────────────────────────────────────     
+      26  # Shared object-store volume so the txmanager container can    
+          recover                                                        
+
+⏺ Also update OrderService to use the constant which no longer references
+  AUDIT_QUEUE:
+
+⏺ Update(app/src/main/java/com/example/txdemo/service/OrderService.java)  ⎿  Added 1 line
+      1  package com.example.txdemo.service;                             
+      2                                                                  
+      3 +import static com.example.txdemo.config.JmsConfig.ORDER_QUEUE;  
+      4  import com.example.txdemo.config.JmsConfig;                     
+      5  import com.example.txdemo.model.Order;                          
+      6  import com.example.txdemo.model.OrderAudit;                     
+
+⏺ Bash(docker compose up --build 2>&1)
+  ⎿  Running in the background (↓ to manage)
+
+⏺ Bash(sleep 60 && tail -60
+      /private/tmp/claude-504/-Users-qrl-amzn-personal-workspace-activemq-tx-tra
+      nsaction/da075ffe-8ace-4246-bf09-96820d17fd3a/tasks/bbuk4mkkk.out…)
+  ⎿  #36 [app stage-1 4/4] COPY --from=build /app/target/txdemo-1.0.0.jar a
+     pp.jar
+     #36 DONE 0.1s
+     … +76 lines (ctrl+o to expand)
+  ⎿  (timeout 1m 10s)
+
+⏺ App started cleanly. Let me check the JMS listener connected and then run the
+  tests:
+
+⏺ Bash(sleep 5 && tail -20
+      /private/tmp/claude-504/-Users-qrl-amzn-personal-workspace-activemq-tx-tra
+      nsaction/da075ffe-8ace-4246-bf09-96820d17fd3a/tasks/bbuk4mkkk.outp…)
+  ⎿  txdemo-app  | 2026-03-20T08:46:40.254Z  INFO 1 --- [           main] .
+     s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JP
+     A repositories in DEFAULT mode.
+     … +49 lines (ctrl+o to expand)
+  ⎿  (timeout 15s)
+
+⏺ Clean startup, no errors. Now run all three test scenarios:
+
+⏺ Bash(echo "=== Health check ===" && curl -s
+      http://localhost:8080/actuator/health | python3 -m json.tool)
+  ⎿  === Health check ===
+     {
+         "status": "UP",
+     … +28 lines (ctrl+o to expand)
+
+⏺ All components healthy. Now test the three scenarios:
+
+⏺ Bash(echo "=== 1. Happy path ===" && \
+      curl -s -XPOST "http://localhost:8080/orders?item=Widget&quantity=3" |
+      python3 -m json.tool && \…)
+  ⎿  === 1. Happy path ===
+     {
+         "outcome": "XA transaction rolled back \u2013 no DB row, no JMS me
+     … +7 lines (ctrl+o to expand)
+  ⎿  (timeout 20s)
+
+⏺ There's a heuristic mixed exception. Let me check the app logs:
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ The root issue is clearer now: Narayana is preparing the PostgreSQL XA branch,
+   but something is calling rollback() on it after it was already committed. Let
+   me inspect the GenericJdbcConfiguration class to understand what the Narayana
+   starter does with the datasource:
+
+⏺ Bash(docker run --rm maven:3.9-eclipse-temurin-21 bash -c "
+      mvn dependency:get
+      -Dartifact=dev.snowdrop:narayana-spring-boot-starter:3.3.1 -q
+      2>/dev/null…)
+  ⎿  Compiled from "NarayanaAutoConfiguration.java"
+     class dev.snowdrop.boot.narayana.autoconfigure.NarayanaAutoConfigurati
+     on$GenericJdbcConfiguration {
+     … +19 lines (ctrl+o to expand)
+  ⎿  (timeout 1m)
+
+⏺ The HEURISTIC_HAZARD → "prepared transaction does not exist" trace means
+  PostgreSQL's max_prepared_transactions is 0 (the default), so PREPARE 
+  TRANSACTION fails and XA 2PC can't work. Fix: enable it in the db service.
+
+⏺ Bash(docker compose -f /Users/qrl/amzn/personal_workspace/activemq-tx-transact
+      ion/docker-compose.yml down -v 2>&1)
+  ⎿  time="2026-03-20T02:12:07-07:00" level=warning msg="/Users/qrl/amzn/pe
+     rsonal_workspace/activemq-tx-transaction/docker-compose.yml: the attri
+     bute `version` is obsolete, it will be ignored, please remove it to av
+     … +19 lines (ctrl+o to expand)
+
+⏺ Update(docker-compose.yml)
+  ⎿  Added 3 lines
+       5    db:                                                          
+       6      image: postgres:16-alpine                                  
+       7      container_name: txdemo-db                                  
+       8 +    # max_prepared_transactions must be > 0 for XA (2PC) to    
+         +work.                                                          
+       9 +    # The default is 0 which causes PREPARE TRANSACTION to     
+         +fail.                                                          
+      10 +    command: postgres -c max_prepared_transactions=100         
+      11      environment:                                               
+      12        POSTGRES_DB: txdemo                                      
+      13        POSTGRES_USER: txuser                                    
+
+⏺ Bash(docker compose up --build 2>&1)
+  ⎿  Running in the background (↓ to manage)
+
+⏺ Bash(sleep 45 && tail -25
+      /private/tmp/claude-504/-Users-qrl-amzn-personal-workspace-activemq-tx-tra
+      nsaction/da075ffe-8ace-4246-bf09-96820d17fd3a/tasks/b0yu401il.out…)
+  ⎿  txdemo-app        |
+     txdemo-app        |  :: Spring Boot ::                (v3.3.4)
+     txdemo-app        |
+     … +58 lines (ctrl+o to expand)
+  ⎿  (timeout 55s)
+
+⏺ Clean start. Now run all three test scenarios:
+
+⏺ Bash(echo "=== Happy path ===" && \
+      curl -s -XPOST "http://localhost:8080/orders?item=Widget&quantity=3" |
+      python3 -m json.tool && \…)
+  ⎿  === Happy path ===
+     {
+         "id": 1,
+     … +35 lines (ctrl+o to expand)
+  ⎿  (timeout 30s)
+
+⏺ Everything works perfectly. Here's a summary of every fix made along the way:
+
+  ---
+  Fixes applied (and why)
+
+  #: 1
+  Problem: activemq-bom:6.1.2 doesn't exist on Maven Central — overriding
+    activemq.version in Spring Boot's BOM breaks resolution
+  Fix: Removed <activemq.version>6.1.2</activemq.version>; use Spring Boot's
+    managed 5.x client (wire-compatible with 6.x broker)
+  ────────────────────────────────────────
+  #: 2
+  Problem: me.snowdrop:narayana-spring-boot-starter group ID is stale — project
+    migrated to dev.snowdrop
+  Fix: Changed group ID; used latest stable version 3.3.1
+  ────────────────────────────────────────
+  #: 3
+  Problem: Narayana version 7.0.0.Final in txmanager — updated to match
+    7.2.2.Final (latest stable)
+  Fix: Updated <narayana.version>
+  ────────────────────────────────────────
+  #: 4
+  Problem: JMS listener was connecting to localhost:61616 — Spring Boot's
+    ActiveMQAutoConfiguration uses spring.activemq.broker-url (defaulting to
+    localhost)
+  Fix: Added spring.activemq.broker-url=${BROKER_URL:...} to
+    application.properties
+  ────────────────────────────────────────
+  #: 5
+  Problem: Excluding ActiveMQAutoConfiguration broke the XA connection factory
+    chain — the Narayana starter registers an XAConnectionFactoryWrapper which
+    ActiveMQAutoConfiguration uses to produce the wrapped ConnectionFactory
+  Fix: Removed the exclusion; removed custom XAConnectionFactory bean; let
+  Spring
+    Boot + Narayana autoconfigure it
+  ────────────────────────────────────────
+  #: 6
+  Problem: PostgreSQL max_prepared_transactions = 0 (the default) — PREPARE 
+    TRANSACTION silently fails, making 2PC impossible and causing
+    HeuristicMixedException
+  Fix: Added command: postgres -c max_prepared_transactions=100 to the db
+  service
+✻ Sautéed for 22m 42s
+
+⏺ Background command "Build and start all four containers" failed with exit
+ code 1
+
+⏺ Background command "Rebuild and start cluster" failed with exit code 1
+
+⏺ Background command "Rebuild with corrected dependencies" completed (exit
+code 0)
+
+⏺ Background command "Rebuild and start cluster" failed with exit code 1
+
+⏺ Background command "Rebuild with corrected autoconfiguration exclude"
+ completed (exit code 0)
+
+⏺ Background command "Rebuild with corrected JMS config" completed (exit code 0)
+
+⏺ Those notifications are all for builds that were already resolved during the
+  session. The cluster is fully working. Let me save the key lessons to memory.
+
+  Wrote 1 memory (ctrl+o to expand)
+
+⏺ The stale task notifications are expected — those were all intermediate
+  failed/succeeded builds from the debugging process, all already handled.
+  Everything is clean and running.
+
+❯ /cost                                                                         
+  ⎿  Total cost:            $4.03
+     Total duration (API):  26m 42s
+     Total duration (wall): 10h 32m 32s
+     Total code changes:    1392 lines added, 59 lines removed
+     Usage by model:
+        claude-sonnet-4-6:  1.3k input, 95.6k output, 4.5m cache read, 327.3k 
+     cache write ($4.03)

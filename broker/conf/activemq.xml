@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ActiveMQ Classic 6 broker configuration.
+
+  XA support is built into the broker and enabled automatically when a
+  client connects with an ActiveMQXAConnectionFactory.  No special broker-
+  side configuration is required.
+-->
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:schemaLocation="
+         http://www.springframework.org/schema/beans
+         http://www.springframework.org/schema/beans/spring-beans.xsd
+         http://activemq.apache.org/schema/core
+         http://activemq.apache.org/schema/core/activemq-core.xsd">
+
+  <bean class="org.springframework.beans.factory.config.PropertyPlaceholderConfigurer">
+    <property name="locations">
+      <value>file:${activemq.conf}/credentials.properties</value>
+    </property>
+  </bean>
+
+  <broker xmlns="http://activemq.apache.org/schema/core"
+          brokerName="txdemo-broker"
+          dataDirectory="${activemq.data}"
+          useJmx="true">
+
+    <!-- ── Destination policy ─────────────────────────────────────────── -->
+    <destinationPolicy>
+      <policyMap>
+        <policyEntries>
+          <policyEntry queue=">" producerFlowControl="true" memoryLimit="64mb">
+            <!-- Re-deliver up to 5 times before sending to DLQ -->
+            <deadLetterStrategy>
+              <individualDeadLetterStrategy queuePrefix="DLQ." useQueueForQueueMessages="true"/>
+            </deadLetterStrategy>
+          </policyEntry>
+          <policyEntry topic=">" producerFlowControl="false"/>
+        </policyEntries>
+      </policyMap>
+    </destinationPolicy>
+
+    <!-- ── Management context ─────────────────────────────────────────── -->
+    <managementContext>
+      <managementContext createConnector="false"/>
+    </managementContext>
+
+    <!-- ── Persistence ───────────────────────────────────────────────── -->
+    <persistenceAdapter>
+      <kahaDB directory="${activemq.data}/kahadb" checkForCorruptJournalFiles="true"/>
+    </persistenceAdapter>
+
+    <!-- ── Resource limits ───────────────────────────────────────────── -->
+    <systemUsage>
+      <systemUsage>
+        <memoryUsage>
+          <memoryUsage percentOfJvmHeap="70"/>
+        </memoryUsage>
+        <storeUsage>
+          <storeUsage limit="10 gb"/>
+        </storeUsage>
+        <tempUsage>
+          <tempUsage limit="5 gb"/>
+        </tempUsage>
+      </systemUsage>
+    </systemUsage>
+
+    <!-- ── Transport connectors ───────────────────────────────────────── -->
+    <transportConnectors>
+      <!-- OpenWire – used by the Spring Boot application (XA-capable) -->
+      <transportConnector name="openwire"
+        uri="tcp://0.0.0.0:61616?maximumConnections=500&amp;wireFormat.maxFrameSize=104857600"/>
+    </transportConnectors>
+
+    <!-- ── Shutdown hooks ─────────────────────────────────────────────── -->
+    <shutdownHooks>
+      <bean xmlns="http://www.springframework.org/schema/beans"
+            class="org.apache.activemq.hooks.SpringContextHook"/>
+    </shutdownHooks>
+
+  </broker>
+
+  <!-- Jetty admin console (port 8161) -->
+  <import resource="jetty.xml"/>
+
+</beans>

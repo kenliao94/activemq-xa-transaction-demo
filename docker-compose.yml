@@ -1,0 +1,86 @@
+version: '3.9'
+
+services:
+
+  db:
+    image: postgres:16-alpine
+    container_name: txdemo-db
+    # max_prepared_transactions must be > 0 for XA (2PC) to work.
+    # The default is 0 which causes PREPARE TRANSACTION to fail.
+    command: postgres -c max_prepared_transactions=100
+    environment:
+      POSTGRES_DB: txdemo
+      POSTGRES_USER: txuser
+      POSTGRES_PASSWORD: txpass
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U txuser -d txdemo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  broker:
+    build: ./broker
+    container_name: txdemo-broker
+    ports:
+      - "61616:61616"   # OpenWire
+      - "8161:8161"     # Admin UI  (admin / admin)
+    volumes:
+      - brokerdata:/opt/apache-activemq/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8161/admin/ -u admin:admin || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  txmanager:
+    build: ./txmanager
+    container_name: txdemo-txmanager
+    volumes:
+      - txlogs:/var/lib/narayana/ObjectStore
+    ports:
+      - "4712:4712"   # Narayana recovery listener
+    healthcheck:
+      test: ["CMD-SHELL", "test -d /var/lib/narayana/ObjectStore"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: ./app
+    container_name: txdemo-app
+    depends_on:
+      db:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+      txmanager:
+        condition: service_healthy
+    environment:
+      DB_SERVER: db
+      DB_PORT: "5432"
+      DB_NAME: txdemo
+      DB_USER: txuser
+      DB_PASSWORD: txpass
+      BROKER_URL: tcp://broker:61616
+      BROKER_USER: admin
+      BROKER_PASSWORD: admin
+      NARAYANA_OBJECT_STORE_DIR: /var/lib/narayana/ObjectStore
+    ports:
+      - "8080:8080"
+    volumes:
+      - txlogs:/var/lib/narayana/ObjectStore
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
+  brokerdata:
+  txlogs:
